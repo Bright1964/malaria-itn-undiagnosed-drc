@@ -40,3 +40,7 @@ Rscript R/malaria_esmda.R seed=1 out=results_seed1 nofig
 ```
 
 `pmi` and `raw` replace the main case series by the two alternatives described in `data/README.md`.
+
+## License
+
+The code is released under the MIT License (see `LICENSE`). The data were compiled from the sources listed in `data/README.md` and remain subject to the terms of those sources, which should be cited when the data are reused.
