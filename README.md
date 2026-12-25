@@ -1,0 +1,42 @@
+# Insecticide-treated nets, undiagnosed infections and malaria transmission in the DRC
+
+Data and R code for the manuscript *Modelling the Impact of Insecticide-Treated Nets and Undiagnosed Infections on Malaria Transmission in the Democratic Republic of the Congo*.
+
+The code fits a host-vector model with diagnosed and undiagnosed infections, coupled to an imitation dynamic for the use of insecticide-treated nets (ITNs). The model is fitted jointly to notified cases (2008-2024), five surveys of ITN use and three surveys of infection prevalence, with an ensemble Kalman smoother (ES-MDA, 600 members, 8 passes).
+
+## Contents
+
+| Path | Content |
+|---|---|
+| `R/malaria_esmda.R` | Model, estimation, out-of-sample test, scenarios, sensitivity analysis and figures |
+| `data/drc_annual.csv` | Population, births and notified cases by year |
+| `data/drc_surveys.csv` | ITN use and prevalence from household surveys |
+| `data/README.md` | Description of the variables and sources |
+| `results/` | Numerical results quoted in the manuscript |
+| `figures/` | Figures 2 to 6 (vector PDF and 600 dpi PNG) |
+
+## How to run
+
+R (version 4.4.1 was used) with `ggplot2` and `patchwork`:
+
+```r
+install.packages(c("ggplot2", "patchwork"))
+```
+
+In RStudio, open `malaria-itn-undiagnosed-drc.Rproj`, open `R/malaria_esmda.R` and click **Source**. From a terminal, in the project folder:
+
+```
+Rscript R/malaria_esmda.R
+```
+
+A run takes about one minute. The random seed is fixed, so the results are those of the manuscript.
+
+## Sensitivity to the case data
+
+```
+Rscript R/malaria_esmda.R pmi out=results_pmi nofig
+Rscript R/malaria_esmda.R raw out=results_raw nofig
+Rscript R/malaria_esmda.R seed=1 out=results_seed1 nofig
+```
+
+`pmi` and `raw` replace the main case series by the two alternatives described in `data/README.md`.
