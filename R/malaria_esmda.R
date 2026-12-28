@@ -68,7 +68,8 @@ yr <- 365
 fx <- list(muh = 4.3e-5*yr, muhd = 7e-5*yr, muhnd = 3e-6*yr,
            mum = 0.132*yr, gam = 1e-6*yr, nud = 0.071*yr, nund = yr/195,
            phi = 0.307*yr, ph = 0.59, pm = 0.32, al = 0.5,
-           ek = 0.33, er = 0.56, kappa = 0.5, omega = 25)
+           ek = 0.33, er = 0.56, kappa = 0.5, omega = 25,
+           tau = 0, q = 1)   # used in R/robustness.R only: incubation in mosquitoes (years), notified share of diagnoses
 fx$u <- with(fx, ek + er - ek*er)
 
 Rc_fun <- function(p, m, sig, del, rho, f = fx) {     # m = Nm/Nh
@@ -77,13 +78,14 @@ Rc_fun <- function(p, m, sig, del, rho, f = fx) {     # m = Nm/Nh
   a1 <- sig + f$muh; a2 <- f$nud + f$muh + f$muhd
   a3 <- f$nund + f$muh + f$muhnd + del
   G <- f$al*(rho/a2 + (1 - rho)*del/(a2*a3)) + (1 - rho)/a3
-  a*sqrt(f$ph*f$pm*m/a4 * sig/a1 * G)
+  a*sqrt(f$ph*f$pm*m*exp(-muv*f$tau)/a4 * sig/a1 * G)
 }
 
 ## ---- 4. Ensemble parameterisation -----------------------------------
 # Every raw variable is N(0,1) a priori.
 # log m0, log delta and logit rho follow integrated AR(1) processes.
 ar <- 0.9
+pri <- list(m0 = 1.5, m0max = 8, xi = 2, xisd = 0.5, C = 0.18)   # prior medians, bound of m0, sd of log xi
 sdinc <- c(m = 0.02, d = 0.03, r = 0.03)
 nm_raw <- function(K) c("sig","m0","d0","r0","p0","b1","b2","C","xi",
                         paste0("zm",1:K), paste0("zd",1:K), paste0("zr",1:K))
@@ -96,14 +98,14 @@ clampexp <- function(x, lo, hi) pmin(pmax(exp(x), lo), hi)
 decode <- function(X, K) {
   z <- function(tag) X[, paste0(tag, 1:K), drop = FALSE]
   list(sig = yr/14 + (yr/7 - yr/14)*pnorm(X[, "sig"]),            # 7-14 days
-       m0  = clampexp(make_path(log(1.5) + 0.5*X[, "m0"], z("zm"), sdinc["m"]), 0.05, 8),
+       m0  = clampexp(make_path(log(pri$m0) + 0.5*X[, "m0"], z("zm"), sdinc["m"]), 0.05, pri$m0max),
        del = clampexp(make_path(log(0.25) + 0.6*X[, "d0"], z("zd"), sdinc["d"]), 0.01, 6),
        rho = plogis(make_path(qlogis(0.06) + 0.6*X[, "r0"], z("zr"), sdinc["r"])),
        p0  = plogis(qlogis(0.055) + 0.15*X[, "p0"]),
        b1  = exp(log(1.4) + 0.4*X[, "b1"]),           # campaigns 2008-mid 2010
        b2  = exp(log(0.35) + 0.6*X[, "b2"]),          # campaigns mid 2010-2013
-       C   = exp(log(0.18) + 0.3*X[, "C"]),
-       xi  = exp(log(2) + 0.5*X[, "xi"]))             # mean protection 6 months
+       C   = exp(log(pri$C) + 0.3*X[, "C"]),
+       xi  = exp(log(pri$xi) + pri$xisd*X[, "xi"]))             # mean protection 6 months
 }
 
 ## ---- 5. Model integration (vectorised over members) -----------------
@@ -126,9 +128,9 @@ rhs <- function(s, m0, del, rho, sig, xi, b, C, La, freeze) {
         (1 - rho)*onset - dg - (f$nund + f$muh + f$muhnd)*s[,4],
         f$nud*s[,3] + f$nund*s[,4] - (xi + f$muh)*s[,5],
         f$mum*m0*Nh - fm - muv*s[,6],
-        fm - (muv + f$gam)*s[,7],
+        fm*exp(-muv*f$tau) - (muv + f$gam)*s[,7],
         if (freeze) 0*p else f$kappa*p*(1 - p)*(f$omega*s[,3]/Nh - C + b),
-        rho*onset + dg,                               # 9  notified
+        f$q*(rho*onset + dg),                         # 9  notified
         onset,                                        # 10 new infectious
         f$muhd*s[,3] + f$muhnd*s[,4],                 # 11 malaria deaths
         a*s[,7]/Nh)                                   # 12 infectious bites/person
@@ -208,6 +210,7 @@ Rc <- sapply(1:(KT+1), function(k) Rc_fun(p[,k], m[,k], P$sig, P$del[,k], P$rho[
 R0 <- sapply(1:(KT+1), function(k) Rc_fun(0, P$m0[,k], P$sig, P$del[,k], P$rho[,k]))
 a3 <- fx$nund + fx$muh + fx$muhnd + P$del
 det <- P$rho + (1 - P$rho)*P$del/a3                   # share ever diagnosed
+later <- P$del/a3                                     # probability of a later diagnosis
 prevA <- (B$st[,,3] + B$st[,,4])/Nh(B); undiag <- B$st[,,4]/(B$st[,,3] + B$st[,,4])
 bite <- fx$phi*(1 - p*fx$u)
 
@@ -238,6 +241,9 @@ for (yy in c(2008, 2013, 2018, 2024, 2036)) { k <- ky(yy); cat("\n-- year", yy, 
   pr("notified M", B$fl[,k,1], 1e-6); pr("new infectious M", B$fl[,k,2], 1e-6); pr("malaria deaths k", B$fl[,k,3], 1e-3); pr("EIR", B$fl[,k,4])
   pr("infections per person", B$fl[,k,2]/((Nh(B)[,k]+Nh(B)[,k+1])/2)); pr("notified/infections %", B$fl[,k,1]/B$fl[,k,2], 100) }
 cat("\n-- ratios 2024/2008\n"); pr("notified", B$fl[,17,1]/B$fl[,1,1]); pr("infections", B$fl[,17,2]/B$fl[,1,2]); pr("notified share", (B$fl[,17,1]/B$fl[,17,2])/(B$fl[,1,1]/B$fl[,1,2])); pr("m0", P$m0[,18]/P$m0[,1]); pr("Rc", Rc[,18]/Rc[,1]); cat("population", pop[M]/pop[1], "\nP(prevalence 2025 < 2008):", mean(prevA[,18] < prevA[,1]), "\n")
+cat("\n-- ratios 2024/2013\n"); ipp <- function(k) B$fl[,k,2]/((Nh(B)[,k]+Nh(B)[,k+1])/2)
+pr("notified", B$fl[,17,1]/B$fl[,6,1]); pr("infections", B$fl[,17,2]/B$fl[,6,2]); pr("infections per person", ipp(17)/ipp(6)); pr("notified share", (B$fl[,17,1]/B$fl[,17,2])/(B$fl[,6,1]/B$fl[,6,2]))
+cat("\n-- undiagnosed class, 1 January 2008 / 2014 / 2025\n"); for (k in c(1, 7, 18)) { pr("delta (per year)", P$del[,k]); pr("later diagnosis %", later[,k], 100); pr("mean stay (days)", 365/a3[,k]) }
 cat("\n-- constants\n"); pr("protection 1/xi (yr)", 1/P$xi); pr("latent days", yr/P$sig); pr("p0", P$p0, 100); pr("b1", P$b1); pr("b2", P$b2); pr("C", P$C); pr("C/omega %", P$C/25, 100)
 cat("\n-- scenarios 2036: new infections (M), ITN use (%), difference with baseline (%)\n")
 for (s in names(scen)) { S <- scen[[s]]; pr(paste(s, "inf"), S$fl[,KT,2], 1e-6); pr(paste(s, "use"), S$st[,KT+1,8], 100); pr(paste(s, "prev"), (S$st[,KT+1,3]+S$st[,KT+1,4])/Nh(S)[,KT+1], 100)
@@ -319,7 +325,7 @@ save_fig((f1 + f2)/(f3 + f4) + tags, "fig3_fit", 125)
 
 # Figure: estimated parameters
 g <- list(rib(qs(P$rho[,h]), xh, expression(atop("Proportion diagnosed", "at onset,"~rho)), pur),
-          rib(qs(1/P$del[,h]), xh, expression(atop("Time to later diagnosis,", 1/delta[h]~"(years)")), grn),
+          rib(qs(later[,h])*100, xh, "Undiagnosed infections\ndiagnosed later (%)", grn),
           rib(qs(det[,h])*100, xh, "Infections ever\ndiagnosed (%)", blue),
           rib(qs(P$m0[,h]), xh, expression(atop("Mosquitoes per person", "without nets,"~italic(m)[0])), org),
           rib(qs(Rc[,h]), xh, expression(atop("Control reproduction", "number,"~italic(R)[c])), ink) + geom_hline(yintercept = 1, linetype = 2, linewidth = .4) +
