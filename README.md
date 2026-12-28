@@ -9,6 +9,8 @@ The code fits a host-vector model with diagnosed and undiagnosed infections, cou
 | Path | Content |
 |---|---|
 | `R/malaria_esmda.R` | Model, estimation, out-of-sample test, scenarios, sensitivity analysis and figures |
+| `R/robustness.R` | Estimation under 21 other sets of assumptions and tests on simulated data (Appendix E) |
+| `R/robustness_tables.R` | LaTeX rows of the tables of Appendix E |
 | `data/drc_annual.csv` | Population, births and notified cases by year |
 | `data/drc_surveys.csv` | ITN use and prevalence from household surveys |
 | `data/README.md` | Description of the variables and sources |
@@ -29,7 +31,7 @@ In RStudio, open `malaria-itn-undiagnosed-drc.Rproj`, open `R/malaria_esmda.R` a
 Rscript R/malaria_esmda.R
 ```
 
-A run takes about one minute. The random seed is fixed, so the results are those of the manuscript.
+A run takes one to two minutes. The random seed is fixed, so the results are those of the manuscript.
 
 ## Sensitivity to the case data
 
@@ -40,6 +42,15 @@ Rscript R/malaria_esmda.R seed=1 out=results_seed1 nofig
 ```
 
 `pmi` and `raw` replace the main case series by the two alternatives described in `data/README.md`.
+
+## Robustness analyses
+
+```
+Rscript R/robustness.R cores=6
+Rscript R/robustness_tables.R
+```
+
+The first script needs about 20 minutes on 6 cores and writes `results/robustness_variants.csv` and `results/robustness_synthetic.csv`. Run one part only with `variants` or `synthetic`.
 
 ## License
 
