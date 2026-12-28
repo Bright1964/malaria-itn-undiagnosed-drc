@@ -36,8 +36,14 @@ V <- list(
   "Prevalence 40% in 2013-14"             = quote(prev$y <- prev$y*40/32),
   "ITN use ratio 0.85"                    = quote({i <- is.na(sv$itn_population_pct); itn$y[i] <- itn$y[i]*.85/.92}),
   "ITN use ratio 1"                       = quote({i <- is.na(sv$itn_population_pct); itn$y[i] <- itn$y[i]/.92}),
-  "Risk sensitivity omega halved"         = quote({fx$omega <- 12.5; pri$C <- .09}),
-  "Risk sensitivity omega doubled"        = quote({fx$omega <- 50;   pri$C <- .36}))
+  "Risk sensitivity omega halved"         = quote({fx$omega <- 5;  pri$C <- pri$C/2}),
+  "Risk sensitivity omega doubled"        = quote({fx$omega <- 20; pri$C <- pri$C*2}),
+  # other published imitation rates; the priors of b keep the same kappa*b
+  "Imitation rate 0.0006 per day"         = quote(set_kappa(0.0006)),
+  "Imitation rate 0.002 per day"          = quote(set_kappa(0.002)),
+  # fitted to the DRC by Laxmi et al. (2025), with a cost of 0.01: payoffs rescaled to that cost
+  "Imitation rate 0.35 per day"           = quote({set_kappa(0.35); fx$omega <- fx$omega*.01/pri$C; pri$C <- .01}))
+set_kappa <- function(k) { r <- fx$kappa/(k*yr); fx$kappa <<- k*yr; pri$b1 <<- pri$b1*r; pri$b2 <<- pri$b2*r }
 
 nh <- function(S) apply(S$st[, , 1:5], c(1, 2), sum)
 ipp <- function(S, k) S$fl[, k, 2]/((nh(S)[, k] + nh(S)[, k + 1])/2)     # infections per person and year
@@ -84,7 +90,7 @@ one_variant <- function(nm) {
 truth <- function(type) {
   t <- 0:17; r2 <- function(x) matrix(x, 2, 18, byrow = TRUE)
   up <- function(a, b, t1, t2) exp(log(a) + (log(b) - log(a))*pmin(pmax((t - t1)/(t2 - t1), 0), 1))
-  p <- list(sig = rep(yr/10, 2), p0 = rep(.057, 2), b1 = rep(1.8, 2), b2 = rep(.41, 2), C = rep(.18, 2), xi = rep(1.7, 2))
+  p <- list(sig = rep(yr/10, 2), p0 = rep(.057, 2), b1 = rep(2.74, 2), b2 = rep(.62, 2), C = rep(.072, 2), xi = rep(1.7, 2))
   c(p, switch(type,
     stable = list(m0 = r2(up(1.7, 2.6, 0, 17)), del = r2(up(.17, .66, 0, 17)), rho = r2(up(.035, .055, 0, 17))),
     rising = list(m0 = r2(up(TR[1], TR[2], 0, 17)), del = r2(.66), rho = r2(.055)),

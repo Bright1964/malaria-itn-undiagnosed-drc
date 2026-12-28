@@ -63,13 +63,19 @@ prev <- data.frame(t = pv0$model_time, y = 0.32*pv0$rdt_children_pct/pv0$rdt_chi
 prev$sd <- 0.15                                      # on the log scale
 sd_cases <- 0.10
 
-## ---- 3. Fixed parameters (per year) ---------------------------------
+## ---- 3. Fixed parameters --------------------------------------------
+# All rates are given per day, as in Table 1 of the manuscript. The model is
+# integrated with time in years, so they are multiplied by 365 below.
+# kappa: imitation rate calibrated to West and Central Africa by Laxmi et al.
+#   (2022), R. Soc. Open Sci. 9:220685, Fig. 9.
+# omega: same study, 1/100 per infectious person in a population of 1000, i.e.
+#   10 when prevalence is a proportion.
 yr <- 365
-fx <- list(muh = 4.3e-5*yr, muhd = 7e-5*yr, muhnd = 3e-6*yr,
-           mum = 0.132*yr, gam = 1e-6*yr, nud = 0.071*yr, nund = yr/195,
-           phi = 0.307*yr, ph = 0.59, pm = 0.32, al = 0.5,
-           ek = 0.33, er = 0.56, kappa = 0.5, omega = 25,
-           tau = 0, q = 1)   # used in R/robustness.R only: incubation in mosquitoes (years), notified share of diagnoses
+per_day <- list(muh = 4.3e-5, muhd = 7e-5, muhnd = 3e-6, mum = 0.132, gam = 1e-6,
+                nud = 0.071, nund = 1/195, phi = 0.307, kappa = 0.0009)
+fx <- c(lapply(per_day, function(v) v*yr),
+        list(ph = 0.59, pm = 0.32, al = 0.5, ek = 0.33, er = 0.56, omega = 10,
+             tau = 0, q = 1))  # used in R/robustness.R only: incubation in mosquitoes (years), notified share of diagnoses
 fx$u <- with(fx, ek + er - ek*er)
 
 Rc_fun <- function(p, m, sig, del, rho, f = fx) {     # m = Nm/Nh
@@ -85,7 +91,8 @@ Rc_fun <- function(p, m, sig, del, rho, f = fx) {     # m = Nm/Nh
 # Every raw variable is N(0,1) a priori.
 # log m0, log delta and logit rho follow integrated AR(1) processes.
 ar <- 0.9
-pri <- list(m0 = 1.5, m0max = 8, xi = 2, xisd = 0.5, C = 0.18)   # prior medians, bound of m0, sd of log xi
+pri <- list(m0 = 1.5, m0max = 8, xi = yr/182.5, xisd = 0.5, del = 6.85e-4*yr,   # prior medians, bound of m0, sd of log xi
+            C = 0.072, b1 = 2.1, b2 = 0.53)
 sdinc <- c(m = 0.02, d = 0.03, r = 0.03)
 nm_raw <- function(K) c("sig","m0","d0","r0","p0","b1","b2","C","xi",
                         paste0("zm",1:K), paste0("zd",1:K), paste0("zr",1:K))
@@ -99,11 +106,11 @@ decode <- function(X, K) {
   z <- function(tag) X[, paste0(tag, 1:K), drop = FALSE]
   list(sig = yr/14 + (yr/7 - yr/14)*pnorm(X[, "sig"]),            # 7-14 days
        m0  = clampexp(make_path(log(pri$m0) + 0.5*X[, "m0"], z("zm"), sdinc["m"]), 0.05, pri$m0max),
-       del = clampexp(make_path(log(0.25) + 0.6*X[, "d0"], z("zd"), sdinc["d"]), 0.01, 6),
+       del = clampexp(make_path(log(pri$del) + 0.6*X[, "d0"], z("zd"), sdinc["d"]), 0.01, 6),
        rho = plogis(make_path(qlogis(0.06) + 0.6*X[, "r0"], z("zr"), sdinc["r"])),
        p0  = plogis(qlogis(0.055) + 0.15*X[, "p0"]),
-       b1  = exp(log(1.4) + 0.4*X[, "b1"]),           # campaigns 2008-mid 2010
-       b2  = exp(log(0.35) + 0.6*X[, "b2"]),          # campaigns mid 2010-2013
+       b1  = exp(log(pri$b1) + 0.4*X[, "b1"]),           # campaigns 2008-mid 2010
+       b2  = exp(log(pri$b2) + 0.6*X[, "b2"]),          # campaigns mid 2010-2013
        C   = exp(log(pri$C) + 0.3*X[, "C"]),
        xi  = exp(log(pri$xi) + pri$xisd*X[, "xi"]))             # mean protection 6 months
 }
@@ -234,8 +241,8 @@ print(data.frame(year = years[13:17], obs = ob, val[13:17, ]))
 cat("fit MAPE 2008-2024:", 100*mean(abs(colMeans(B$fl[, 1:M, 1]) - cases)/cases), "\n")
 for (yy in c(2008, 2011, 2014, 2018, 2025, 2037)) { k <- nd(yy); cat("\n-- 1 January", yy, "\n")
   pr("ITN use", p[,k], 100); pr("prevalence %", prevA[,k], 100); pr("undiagnosed share %", undiag[,k], 100)
-  pr("Rc", Rc[,k]); pr("R0", R0[,k]); pr("Nm/Nh", m[,k]); pr("m0", P$m0[,k]); pr("rho", P$rho[,k]); pr("1/delta (yr)", 1/P$del[,k])
-  pr("ever diagnosed %", det[,k], 100); pr("a(p)", bite[,k]); pr("Id/N %", (B$st[,,3]/Nh(B))[,k], 100)
+  pr("Rc", Rc[,k]); pr("R0", R0[,k]); pr("Nm/Nh", m[,k]); pr("m0", P$m0[,k]); pr("rho", P$rho[,k]); pr("delta x1e-4 (per day)", P$del[,k]/yr, 1e4)
+  pr("ever diagnosed %", det[,k], 100); pr("a(p) (per day)", bite[,k]/yr); pr("Id/N %", (B$st[,,3]/Nh(B))[,k], 100)
   for (j in 1:7) pr(c("Sh","Eh","Ihd","Ihnd","Rh","Sm","Im")[j], B$st[, k, j], 1e-6) }
 for (yy in c(2008, 2013, 2018, 2024, 2036)) { k <- ky(yy); cat("\n-- year", yy, "\n")
   pr("notified M", B$fl[,k,1], 1e-6); pr("new infectious M", B$fl[,k,2], 1e-6); pr("malaria deaths k", B$fl[,k,3], 1e-3); pr("EIR", B$fl[,k,4])
@@ -243,8 +250,8 @@ for (yy in c(2008, 2013, 2018, 2024, 2036)) { k <- ky(yy); cat("\n-- year", yy, 
 cat("\n-- ratios 2024/2008\n"); pr("notified", B$fl[,17,1]/B$fl[,1,1]); pr("infections", B$fl[,17,2]/B$fl[,1,2]); pr("notified share", (B$fl[,17,1]/B$fl[,17,2])/(B$fl[,1,1]/B$fl[,1,2])); pr("m0", P$m0[,18]/P$m0[,1]); pr("Rc", Rc[,18]/Rc[,1]); cat("population", pop[M]/pop[1], "\nP(prevalence 2025 < 2008):", mean(prevA[,18] < prevA[,1]), "\n")
 cat("\n-- ratios 2024/2013\n"); ipp <- function(k) B$fl[,k,2]/((Nh(B)[,k]+Nh(B)[,k+1])/2)
 pr("notified", B$fl[,17,1]/B$fl[,6,1]); pr("infections", B$fl[,17,2]/B$fl[,6,2]); pr("infections per person", ipp(17)/ipp(6)); pr("notified share", (B$fl[,17,1]/B$fl[,17,2])/(B$fl[,6,1]/B$fl[,6,2]))
-cat("\n-- undiagnosed class, 1 January 2008 / 2014 / 2025\n"); for (k in c(1, 7, 18)) { pr("delta (per year)", P$del[,k]); pr("later diagnosis %", later[,k], 100); pr("mean stay (days)", 365/a3[,k]) }
-cat("\n-- constants\n"); pr("protection 1/xi (yr)", 1/P$xi); pr("latent days", yr/P$sig); pr("p0", P$p0, 100); pr("b1", P$b1); pr("b2", P$b2); pr("C", P$C); pr("C/omega %", P$C/25, 100)
+cat("\n-- undiagnosed class, 1 January 2008 / 2014 / 2025\n"); for (k in c(1, 7, 18)) { pr("delta x1e-4 (per day)", P$del[,k]/yr, 1e4); pr("later diagnosis %", later[,k], 100); pr("mean stay (days)", 365/a3[,k]) }
+cat("\n-- constants\n"); pr("protection 1/xi (days)", yr/P$xi); pr("latent days", yr/P$sig); pr("p0", P$p0, 100); pr("b1", P$b1); pr("b2", P$b2); pr("C", P$C); pr("C/omega %", P$C/fx$omega, 100)
 cat("\n-- scenarios 2036: new infections (M), ITN use (%), difference with baseline (%)\n")
 for (s in names(scen)) { S <- scen[[s]]; pr(paste(s, "inf"), S$fl[,KT,2], 1e-6); pr(paste(s, "use"), S$st[,KT+1,8], 100); pr(paste(s, "prev"), (S$st[,KT+1,3]+S$st[,KT+1,4])/Nh(S)[,KT+1], 100)
   pr(paste(s, "diff%"), (S$fl[,KT,2]/B$fl[,KT,2] - 1)*100); pr(paste(s, "cum diff M"), rowSums(S$fl[,18:KT,2]) - rowSums(B$fl[,18:KT,2]), 1e-6) }
@@ -330,7 +337,7 @@ g <- list(rib(qs(P$rho[,h]), xh, expression(atop("Proportion diagnosed", "at ons
           rib(qs(P$m0[,h]), xh, expression(atop("Mosquitoes per person", "without nets,"~italic(m)[0])), org),
           rib(qs(Rc[,h]), xh, expression(atop("Control reproduction", "number,"~italic(R)[c])), ink) + geom_hline(yintercept = 1, linetype = 2, linewidth = .4) +
             annotate("text", x = 2025, y = .55, label = "italic(R)[c] == 1", parse = TRUE, hjust = 1, size = 2.3, family = fam),
-          rib(qs(bite[,h]), xh, expression(atop("Effective biting rate,", italic(a)(italic(p))~"(per year)")), blue))
+          rib(qs(bite[,h]/yr), xh, expression(atop("Effective biting rate,", italic(a)(italic(p))~"(per day)")), blue))
 save_fig(wrap_plots(g, ncol = 3) + tags, "fig4_parameters", 115)
 
 # Figure: state variables
