@@ -187,6 +187,23 @@ Rc                            0.545 [   0.330,    0.848]
 population 1.697 
 P(prevalence 2025 < 2008): 1 
 
+-- ratios 2024/2013
+notified                      2.884 [   2.320,    3.514]
+infections                    1.531 [   1.300,    1.677]
+infections per person         1.062 [   0.901,    1.163]
+notified share                1.890 [   1.500,    2.375]
+
+-- undiagnosed class, 1 January 2008 / 2014 / 2025
+delta (per year)              0.175 [   0.097,    0.256]
+later diagnosis %             8.435 [   4.879,   11.957]
+mean stay (days)            176.965 [ 170.158,  183.837]
+delta (per year)              0.289 [   0.169,    0.404]
+later diagnosis %            13.196 [   8.193,   17.616]
+mean stay (days)            167.764 [ 159.220,  177.432]
+delta (per year)              0.700 [   0.304,    1.092]
+later diagnosis %            26.637 [  13.852,   36.636]
+mean stay (days)            141.786 [ 122.460,  166.495]
+
 -- constants
 protection 1/xi (yr)          0.606 [   0.391,    0.799]
 latent days                   9.603 [   7.065,   13.596]
