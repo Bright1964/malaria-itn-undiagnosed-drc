@@ -9,7 +9,7 @@ The code fits a host-vector model with diagnosed and undiagnosed infections, cou
 | Path | Content |
 |---|---|
 | `R/malaria_esmda.R` | Model, estimation, out-of-sample test, scenarios, sensitivity analysis and figures |
-| `R/robustness.R` | Estimation under 21 other sets of assumptions and tests on simulated data (Appendix E) |
+| `R/robustness.R` | Estimation under 24 other sets of assumptions and tests on simulated data (Appendix E) |
 | `R/robustness_tables.R` | LaTeX rows of the tables of Appendix E |
 | `data/drc_annual.csv` | Population, births and notified cases by year |
 | `data/drc_surveys.csv` | ITN use and prevalence from household surveys |
@@ -32,6 +32,12 @@ Rscript R/malaria_esmda.R
 ```
 
 A run takes one to two minutes. The random seed is fixed, so the results are those of the manuscript.
+
+## Parameters
+
+All rates in the code are entered per day (`per_day` in `R/malaria_esmda.R`), as in Table 1 of the manuscript. The model is integrated with time in years, so they are multiplied by 365 when the script starts.
+
+The imitation rate (`kappa = 0.0009` per day) and the sensitivity to prevalence (`omega = 10`) come from Laxmi, Ngonghala and Bhattacharyya (2022), *Royal Society Open Science* 9:220685, https://doi.org/10.1098/rsos.220685. The value fitted to the DRC by Laxmi et al. (2025), *BMC Infectious Diseases* 25:1707, https://doi.org/10.1186/s12879-025-12066-z, is tested in `R/robustness.R`.
 
 ## Sensitivity to the case data
 
